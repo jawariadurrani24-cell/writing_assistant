@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inkwell — AI Writing Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f3effa;              /* pale lavender canvas */
+    --surface:#ffffff;
+    --surface-tint:#faf7fd;
+    --line:#e2d9f3;
+    --ink:#241b3a;
+    --ink-soft:#6f6389;
+    --violet:#6c46c9;          /* primary accent */
+    --violet-deep:#4a2d94;
+    --violet-pale:#efe7fb;
+    --lilac:#a78bda;
+    --coral:#e0577a;           /* spelling underline */
+    --teal:#2f8f7e;            /* grammar underline */
+    --amber:#c88a2e;           /* labels / eyebrow */
+    --shadow: 0 20px 44px -26px rgba(74,45,148,0.35);
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1100px 480px at 12% -10%, rgba(167,139,218,0.28), transparent 60%),
+      radial-gradient(900px 460px at 100% 0%, rgba(108,70,201,0.16), transparent 55%),
+      var(--bg);
+    color:var(--ink);
+    font-family:"Space Grotesk", sans-serif;
+    min-height:100vh;
+  }
+
+  header{
+    padding:30px 6vw 26px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:14px;
+  }
+  header .brand{display:flex;align-items:center;gap:14px;}
+  .mark{
+    width:40px;height:40px;border-radius:12px;
+    background:linear-gradient(135deg, var(--violet) 0%, var(--violet-deep) 100%);
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 10px 20px -8px rgba(74,45,148,0.55);
+    flex-shrink:0;
+  }
+  .mark svg{ width:20px; height:20px; }
+  header h1{
+    font-family:"Fraunces", serif;
+    font-weight:600;
+    font-size:1.9rem;
+    margin:0;
+    letter-spacing:-0.01em;
+    color:var(--violet-deep);
+    line-height:1;
+  }
+  header .tag{
+    font-size:0.72rem;
+    color:var(--ink-soft);
+    text-transform:uppercase;
+    letter-spacing:1.5px;
+    margin-top:4px;
+  }
+  .model-toggle{
+    font-size:0.78rem;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    color:var(--ink-soft);
+    background:var(--surface);
+    border:1px solid var(--line);
+    padding:8px 14px;
+    border-radius:999px;
+    box-shadow:var(--shadow);
+  }
+  .model-toggle select{
+    font-family:"Space Grotesk", sans-serif;
+    font-weight:500;
+    background:var(--violet-pale);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:5px 12px;
+    color:var(--violet-deep);
+  }
+
+  main{
+    max-width:1200px;
+    margin:0 auto;
+    padding:14px 6vw 80px;
+    display:grid;
+    grid-template-columns: 1fr 360px;
+    gap:28px;
+  }
+  @media(max-width:880px){ main{grid-template-columns:1fr;} }
+
+  .sheet{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:22px;
+    box-shadow:var(--shadow);
+    padding:30px 32px 26px;
+    position:relative;
+    overflow:hidden;
+  }
+  .sheet::before{
+    content:"";
+    position:absolute; top:0; left:0; right:0; height:4px;
+    background:linear-gradient(90deg, var(--lilac), var(--violet), var(--violet-deep));
+  }
+  .sheet-label{
+    font-size:0.7rem; text-transform:uppercase; letter-spacing:1.5px;
+    color:var(--amber); font-weight:600; margin-bottom:10px;
+  }
+  #editor-wrap{position:relative;}
+  #highlight-layer, #editor{
+    font-family:"JetBrains Mono", monospace;
+    font-size:1.02rem;
+    line-height:1.9;
+    width:100%;
+    min-height:250px;
+    padding:4px;
+    white-space:pre-wrap;
+    word-wrap:break-word;
+  }
+  #highlight-layer{
+    position:absolute; top:0; left:0; right:0;
+    color:transparent;
+    pointer-events:none;
+    z-index:1;
+  }
+  #editor{
+    position:relative;
+    z-index:2;
+    background:transparent;
+    border:none;
+    resize:vertical;
+    outline:none;
+    color:var(--ink);
+    caret-color:var(--violet);
+  }
+  mark.spell{ background:none; border-bottom:2.5px wavy var(--coral); color:transparent; }
+  mark.grammar{ background:none; border-bottom:2.5px wavy var(--teal); color:transparent; }
+
+  .toolbar{
+    display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; align-items:center;
+    font-size:0.85rem;
+  }
+  button{
+    font-family:"Space Grotesk", sans-serif;
+    background:linear-gradient(135deg, var(--violet) 0%, var(--violet-deep) 100%);
+    color:#fff;
+    border:none;
+    padding:11px 20px;
+    cursor:pointer;
+    letter-spacing:0.2px;
+    font-weight:500;
+    font-size:0.82rem;
+    border-radius:999px;
+    box-shadow:0 10px 18px -10px rgba(74,45,148,0.7);
+    transition:transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  button:hover{ transform:translateY(-1px); box-shadow:0 14px 22px -10px rgba(74,45,148,0.8); }
+  button.secondary{
+    background:var(--surface);
+    color:var(--violet-deep);
+    border:1px solid var(--line);
+    box-shadow:none;
+  }
+  button.secondary:hover{ background:var(--violet-pale); transform:none; box-shadow:none; }
+  label.switch{ display:flex; align-items:center; gap:7px; color:var(--ink-soft); font-size:0.82rem; }
+  label.switch input{ accent-color:var(--violet); }
+
+  .legend{ margin-top:16px; font-size:0.78rem; color:var(--ink-soft); }
+  .legend span{ margin-right:18px; }
+  .dot{ display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; }
+  .dot.spell{ background:var(--coral); }
+  .dot.grammar{ background:var(--teal); }
+
+  aside .panel{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:20px 22px;
+    margin-bottom:20px;
+    box-shadow:var(--shadow);
+  }
+  aside h2{
+    font-family:"Fraunces", serif;
+    font-size:1.02rem;
+    font-weight:600;
+    color:var(--violet-deep);
+    margin:0 0 14px;
+    padding-bottom:10px;
+    border-bottom:1px solid var(--line);
+  }
+  #next-words{ display:flex; flex-wrap:wrap; gap:8px; min-height:30px; }
+  .chip{
+    font-family:"JetBrains Mono", monospace;
+    font-size:0.82rem;
+    border:1px solid var(--line);
+    background:var(--violet-pale);
+    color:var(--violet-deep);
+    padding:6px 12px;
+    cursor:pointer;
+    border-radius:10px;
+    transition:background 0.15s ease;
+  }
+  .chip:hover{ background:var(--violet); color:#fff; }
+  .chip small{ display:block; color:var(--ink-soft); font-size:0.62rem; margin-top:2px; }
+  .chip:hover small{ color:#e7ddfa; }
+
+  #issues-list{ font-size:0.86rem; line-height:1.55; }
+  .issue{ margin-bottom:12px; padding-bottom:12px; border-bottom:1px dashed var(--line); }
+  .issue:last-child{ border:none; margin-bottom:0; padding-bottom:0; }
+  .issue .tag{
+    display:inline-block; font-size:0.62rem; padding:3px 8px; margin-right:7px;
+    text-transform:uppercase; letter-spacing:0.6px; border-radius:999px; font-weight:600;
+  }
+  .issue .tag.spell{ background:var(--coral); color:#fff; }
+  .issue .tag.grammar{ background:var(--teal); color:#fff; }
+  .issue .fix{ color:var(--violet-deep); cursor:pointer; text-decoration:underline; font-weight:500; }
+
+  #rewrite-out .variant{
+    font-family:"Fraunces", serif;
+    font-size:0.98rem;
+    padding:12px 0;
+    border-bottom:1px dashed var(--line);
+  }
+  #rewrite-out .variant:last-child{ border:none; padding-bottom:0; }
+  #rewrite-out .vlabel{
+    display:block; font-family:"Space Grotesk",sans-serif; font-size:0.66rem;
+    color:var(--amber); text-transform:uppercase; letter-spacing:1.2px; margin-bottom:5px; font-weight:600;
+  }
+
+  .empty{ color:var(--ink-soft); font-size:0.82rem; }
+  footer{ text-align:center; padding:26px 20px 34px; color:var(--ink-soft); font-size:0.76rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 20L14 4L20 4L10 20L4 20Z" fill="white" fill-opacity="0.95"/>
+        <circle cx="17" cy="7" r="1.6" fill="white"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Inkwell</h1>
+      <div class="tag">AI writing assistant · prototype</div>
+    </div>
+  </div>
+  <div class="model-toggle">
+    Language model
+    <select id="model-select">
+      <option value="gru">GRU</option>
+      <option value="lstm">LSTM</option>
+    </select>
+  </div>
+</header>
+
+<main>
+  <section class="sheet">
+    <div class="sheet-label">Your draft</div>
+    <div id="editor-wrap">
+      <div id="highlight-layer" aria-hidden="true"></div>
+      <textarea id="editor" spellcheck="false" placeholder="Start writing here... e.g. &quot;I is goin to the market&quot;">I is goin to the market</textarea>
+    </div>
+
+    <div class="toolbar">
+      <button id="btn-check">Check writing</button>
+      <button class="secondary" id="btn-autocorrect">Auto-correct</button>
+      <button class="secondary" id="btn-rewrite">Rewrite sentence</button>
+      <label class="switch"><input type="checkbox" id="live-toggle" checked> live suggestions while typing</label>
+    </div>
+
+    <div class="legend">
+      <span><span class="dot spell"></span>spelling</span>
+      <span><span class="dot grammar"></span>grammar</span>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel">
+      <h2>Next word</h2>
+      <div id="next-words"><span class="empty">start typing to see predictions…</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Issues &amp; suggestions</h2>
+      <div id="issues-list"><span class="empty">no issues checked yet</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Rewrite</h2>
+      <div id="rewrite-out"><span class="empty">click "rewrite sentence" to see alternatives</span></div>
+    </div>
+  </aside>
+</main>
+
+<footer>Educational prototype — GRU / LSTM next-word model + rule-based grammar &amp; statistical spelling correction.</footer>
+
+<script>
+const editor = document.getElementById('editor');
+const highlightLayer = document.getElementById('highlight-layer');
+const nextWordsEl = document.getElementById('next-words');
+const issuesEl = document.getElementById('issues-list');
+const rewriteEl = document.getElementById('rewrite-out');
+const modelSelect = document.getElementById('model-select');
+const liveToggle = document.getElementById('live-toggle');
+
+let debounceTimer = null;
+
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function postJSON(url, body){
+  const res = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  return res.json();
+}
+
+function renderHighlights(text, spellIssues, grammarIssues){
+  // Build a simple highlight overlay by wrapping matched words.
+  let html = escapeHtml(text);
+  const spellWords = new Set(spellIssues.map(i => i.word));
+  spellWords.forEach(w => {
+    if(!w) return;
+    const re = new RegExp('\\b(' + w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + ')\\b', 'g');
+    html = html.replace(re, '<mark class="spell">$1</mark>');
+  });
+  grammarIssues.forEach(g => {
+    const phrase = g.match;
+    if(!phrase) return;
+    const re = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+    if(!html.includes('class="grammar"')){
+      html = html.replace(re, m => '<mark class="grammar">' + m + '</mark>');
+    }
+  });
+  highlightLayer.innerHTML = html + (text.endsWith('\n') ? ' ' : '');
+}
+
+function renderIssues(spellIssues, grammarIssues, suggestedFull){
+  if(spellIssues.length === 0 && grammarIssues.length === 0){
+    issuesEl.innerHTML = '<span class="empty">no issues found — nice work!</span>';
+    return;
+  }
+  let html = '';
+  spellIssues.forEach(i => {
+    html += `<div class="issue"><span class="tag spell">spelling</span>"${i.word}" &rarr; <span class="fix" data-word="${i.word}" data-fix="${i.suggestion}">${i.suggestion}</span></div>`;
+  });
+  grammarIssues.forEach(g => {
+    html += `<div class="issue"><span class="tag grammar">grammar</span>${g.message}</div>`;
+  });
+  if(suggestedFull){
+    html += `<div class="issue"><span class="tag grammar">suggestion</span>Full correction: <span class="fix" data-fullfix="${escapeHtml(suggestedFull)}">${escapeHtml(suggestedFull)}</span></div>`;
+  }
+  issuesEl.innerHTML = html;
+
+  issuesEl.querySelectorAll('.fix[data-word]').forEach(el => {
+    el.addEventListener('click', () => {
+      const re = new RegExp('\\b' + el.dataset.word + '\\b');
+      editor.value = editor.value.replace(re, el.dataset.fix);
+      runCheck();
+    });
+  });
+  issuesEl.querySelectorAll('.fix[data-fullfix]').forEach(el => {
+    el.addEventListener('click', () => {
+      editor.value = el.dataset.fullfix;
+      runCheck();
+    });
+  });
+}
+
+function renderNextWords(suggestions){
+  if(!suggestions || suggestions.length === 0){
+    nextWordsEl.innerHTML = '<span class="empty">no predictions</span>';
+    return;
+  }
+  nextWordsEl.innerHTML = suggestions.map(s =>
+    `<div class="chip" data-word="${s.word}">${s.word}<small>${(s.probability*100).toFixed(1)}%</small></div>`
+  ).join('');
+  nextWordsEl.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      let text = editor.value;
+      if(text.length && !text.endsWith(' ') && !text.endsWith('\n')) text += ' ';
+      editor.value = text + chip.dataset.word + ' ';
+      editor.focus();
+      runAll();
+    });
+  });
+}
+
+async function runNextWords(){
+  const data = await postJSON('/api/next_words', {text: editor.value, top_k: 5});
+  renderNextWords(data.suggestions);
+}
+
+async function runCheck(){
+  const text = editor.value;
+  const data = await postJSON('/api/check', {text});
+  renderHighlights(text, data.spelling_issues, data.grammar_issues);
+  renderIssues(data.spelling_issues, data.grammar_issues, data.suggested_full_correction);
+}
+
+async function runAll(){
+  await Promise.all([runCheck(), runNextWords()]);
+}
+
+editor.addEventListener('scroll', () => { highlightLayer.scrollTop = editor.scrollTop; });
+editor.addEventListener('input', () => {
+  if(!liveToggle.checked) return;
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(runAll, 350);
+});
+
+document.getElementById('btn-check').addEventListener('click', runAll);
+
+document.getElementById('btn-autocorrect').addEventListener('click', async () => {
+  const data = await postJSON('/api/autocorrect', {text: editor.value});
+  editor.value = data.final_text;
+  runAll();
+});
+
+document.getElementById('btn-rewrite').addEventListener('click', async () => {
+  rewriteEl.innerHTML = '<span class="empty">thinking…</span>';
+  const data = await postJSON('/api/rewrite', {text: editor.value});
+  let html = '';
+  data.variants.forEach((v, idx) => {
+    html += `<div class="variant"><span class="vlabel">Variant ${idx+1}</span>${escapeHtml(v)}</div>`;
+  });
+  rewriteEl.innerHTML = html || '<span class="empty">no variants generated</span>';
+});
+
+modelSelect.addEventListener('change', async () => {
+  await postJSON('/api/switch_model', {cell: modelSelect.value});
+  runAll();
+});
+
+// initial load
+runAll();
+</script>
+</body>
+</html>
